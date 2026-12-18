@@ -1,0 +1,530 @@
+-- Mendo Hub | Safe Working Core & UI
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Lighting = game:GetService("Lighting")
+local VirtualUser = game:GetService("VirtualUser")
+local HttpService = game:GetService("HttpService")
+local Workspace = game:GetService("Workspace")
+
+local LocalPlayer = Players.LocalPlayer
+local Camera = Workspace.CurrentCamera
+
+local env = (typeof(getgenv) == "function" and getgenv()) or _G
+env.MendoHub = env.MendoHub or {}
+local Hub = env.MendoHub
+
+local function cloneTable(tbl)
+	if typeof(tbl) ~= "table" then
+		return tbl
+	end
+	local copy = {}
+	for k, v in pairs(tbl) do
+		copy[k] = cloneTable(v)
+	end
+	return copy
+end
+
+Hub.Defaults = {
+	Boxes = false, Names = false, Roles = false, Distance = false,
+	Health = false, Tracers = false, Chams = false, Offscreen = false,
+	CoinESP = false, GunESP = false, TrapESP = false,
+	CoinFarm = false, CoinMode = "Step", Magnet = false, MagnetRadius = 25,
+	AutoGrabGun = false, AntiAFK = true, LobbyFarm = false,
+	SpeedEnabled = false, WalkSpeed = 24, JumpEnabled = false, JumpPower = 65,
+	InfJump = false, Bhop = false, Noclip = false, Fly = false,
+	FlySpeed = 50, Spinbot = false, SpinSpeed = 25,
+	SheriffAimbot = false, TriggerBot = false, SilentBot = false, AutoKill = false,
+	Fullbright = false, NoFog = false, FOVEnabled = false, FOVValue = 85,
+	Xray = false, LowDetail = false,
+	MenuKey = Enum.KeyCode.RightShift, AccentColor = {142, 134, 176},
+	Watermark = true, KeybindList = false, Notifications = true,
+	AutoSave = true, ActiveProfile = "Default"
+}
+
+Hub.State = cloneTable(Hub.State or {})
+for k, v in pairs(Hub.Defaults) do
+	if Hub.State[k] == nil then
+		Hub.State[k] = cloneTable(v)
+	end
+end
+
+function Hub.GetAccentColor()
+	local c = Hub.State.AccentColor or {142, 134, 176}
+	return Color3.fromRGB(c[1] or 142, c[2] or 134, c[3] or 176)
+end
+
+local playerGui = LocalPlayer:WaitForChild("PlayerGui", 10)
+if not playerGui then
+	warn("[MendoHub] PlayerGui not found")
+	return
+end
+
+local oldGui = playerGui:FindFirstChild("MendoHubUI")
+if oldGui then
+	oldGui:Destroy()
+end
+
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "MendoHubUI"
+screenGui.ResetOnSpawn = false
+screenGui.Parent = playerGui
+
+local notifHolder = Instance.new("Frame")
+notifHolder.Name = "Notifications"
+notifHolder.Size = UDim2.new(0, 260, 1, -20)
+notifHolder.Position = UDim2.new(1, -270, 0, 10)
+notifHolder.BackgroundTransparency = 1
+notifHolder.Parent = screenGui
+
+local notifLayout = Instance.new("UIListLayout")
+notifLayout.Padding = UDim.new(0, 6)
+notifLayout.VerticalAlignment = Enum.VerticalAlignment.Top
+notifLayout.Parent = notifHolder
+
+function Hub.Notify(titleText, bodyText)
+	if not Hub.State.Notifications then return end
+	pcall(function()
+		local card = Instance.new("Frame")
+		card.Size = UDim2.new(1, 0, 0, 50)
+		card.BackgroundColor3 = Color3.fromRGB(24, 24, 28)
+		card.BorderSizePixel = 0
+		card.Parent = notifHolder
+
+		Instance.new("UICorner", card).CornerRadius = UDim.new(0, 8)
+		local stroke = Instance.new("UIStroke", card)
+		stroke.Color = Hub.GetAccentColor()
+
+		local tlbl = Instance.new("TextLabel")
+		tlbl.Size = UDim2.new(1, -12, 0, 18)
+		tlbl.Position = UDim2.new(0, 6, 0, 4)
+		tlbl.BackgroundTransparency = 1
+		tlbl.Text = tostring(titleText)
+		tlbl.TextColor3 = Color3.fromRGB(245, 245, 250)
+		tlbl.Font = Enum.Font.GothamBold
+		tlbl.TextSize = 12
+		tlbl.TextXAlignment = Enum.TextXAlignment.Left
+		tlbl.Parent = card
+
+		local blbl = Instance.new("TextLabel")
+		blbl.Size = UDim2.new(1, -12, 0, 20)
+		blbl.Position = UDim2.new(0, 6, 0, 24)
+		blbl.BackgroundTransparency = 1
+		blbl.Text = tostring(bodyText)
+		blbl.TextColor3 = Color3.fromRGB(185, 185, 198)
+		blbl.Font = Enum.Font.Gotham
+		blbl.TextSize = 11
+		blbl.TextXAlignment = Enum.TextXAlignment.Left
+		blbl.Parent = card
+
+		task.delay(3, function()
+			if card and card.Parent then
+				card:Destroy()
+			end
+		end)
+	end)
+end
+
+local mainFrame = Instance.new("Frame")
+mainFrame.Name = "MainWindow"
+mainFrame.Size = UDim2.new(0, 420, 0, 260)
+mainFrame.Position = UDim2.new(0.5, -210, 0.5, -130)
+mainFrame.BackgroundColor3 = Color3.fromRGB(18, 18, 22)
+mainFrame.BorderSizePixel = 0
+mainFrame.Active = true
+mainFrame.Draggable = true
+mainFrame.Parent = screenGui
+
+Instance.new("UICorner", mainFrame).CornerRadius = UDim.new(0, 10)
+local mainStroke = Instance.new("UIStroke", mainFrame)
+mainStroke.Color = Hub.GetAccentColor()
+
+local header = Instance.new("TextLabel")
+header.Size = UDim2.new(1, -16, 0, 32)
+header.Position = UDim2.new(0, 8, 0, 4)
+header.BackgroundTransparency = 1
+header.Text = "MENDO HUB — MM2"
+header.TextColor3 = Color3.fromRGB(245, 245, 250)
+header.Font = Enum.Font.GothamBold
+header.TextSize = 14
+header.TextXAlignment = Enum.TextXAlignment.Left
+header.Parent = mainFrame
+
+local speedBtn = Instance.new("TextButton")
+speedBtn.Size = UDim2.new(0, 180, 0, 34)
+speedBtn.Position = UDim2.new(0, 16, 0, 50)
+speedBtn.BackgroundColor3 = Color3.fromRGB(30, 30, 36)
+speedBtn.TextColor3 = Color3.fromRGB(240, 240, 245)
+speedBtn.Font = Enum.Font.GothamSemibold
+speedBtn.TextSize = 12
+speedBtn.Text = "WalkSpeed: OFF"
+speedBtn.Parent = mainFrame
+Instance.new("UICorner", speedBtn).CornerRadius = UDim.new(0, 6)
+
+speedBtn.MouseButton1Click:Connect(function()
+	Hub.State.SpeedEnabled = not Hub.State.SpeedEnabled
+	speedBtn.Text = "WalkSpeed: " .. (Hub.State.SpeedEnabled and "ON" or "OFF")
+	Hub.Notify("Movement", "WalkSpeed " .. (Hub.State.SpeedEnabled and "enabled" or "disabled"))
+end)
+
+RunService.RenderStepped:Connect(function()
+	local char = LocalPlayer.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if hum and Hub.State.SpeedEnabled then
+		hum.WalkSpeed = Hub.State.WalkSpeed or 24
+	end
+end)
+
+Hub.Notify("Mendo Hub", "Loaded successfully")
+-- Mendo Hub | Safe Working Core + ESP + CoinFarm + AutoGrabGun
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+
+local LocalPlayer = Players.LocalPlayer
+
+local env = (typeof(getgenv) == "function" and getgenv()) or _G
+env.MendoHub = env.MendoHub or {}
+local Hub = env.MendoHub
+
+local function cloneTable(tbl)
+	if typeof(tbl) ~= "table" then
+		return tbl
+	end
+	local copy = {}
+	for k, v in pairs(tbl) do
+		copy[k] = cloneTable(v)
+	end
+	return copy
+end
+
+Hub.Defaults = {
+	ESPEnabled = false,
+	RolesESP = true,
+	CoinFarm = false,
+	CoinDelay = 0.35,
+	AutoGrabGun = false,
+	SpeedEnabled = false,
+	WalkSpeed = 24,
+	Notifications = true,
+	AccentColor = {142, 134, 176}
+}
+
+Hub.State = cloneTable(Hub.State or {})
+for k, v in pairs(Hub.Defaults) do
+	if Hub.State[k] == nil then
+		Hub.State[k] = cloneTable(v)
+	end
+end
+
+function Hub.GetAccentColor()
+	local c = Hub.State.AccentColor or {142, 134, 176}
+	return Color3.fromRGB(c[1] or 142, c[2] or 134, c[3] or 176)
+end
+
+local playerGui = LocalPlayer:WaitForChild("PlayerGui", 10)
+if not playerGui then
+	warn("[MendoHub] PlayerGui not found")
+	return
+end
+
+local oldGui = playerGui:FindFirstChild("MendoHubUI")
+if oldGui then
+	oldGui:Destroy()
+end
+
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "MendoHubUI"
+screenGui.ResetOnSpawn = false
+screenGui.Parent = playerGui
+
+local notifHolder = Instance.new("Frame")
+notifHolder.Name = "Notifications"
+notifHolder.Size = UDim2.new(0, 260, 1, -20)
+notifHolder.Position = UDim2.new(1, -270, 0, 10)
+notifHolder.BackgroundTransparency = 1
+notifHolder.Parent = screenGui
+
+local notifLayout = Instance.new("UIListLayout")
+notifLayout.Padding = UDim.new(0, 6)
+notifLayout.VerticalAlignment = Enum.VerticalAlignment.Top
+notifLayout.Parent = notifHolder
+
+function Hub.Notify(titleText, bodyText)
+	if not Hub.State.Notifications then return end
+	pcall(function()
+		local card = Instance.new("Frame")
+		card.Size = UDim2.new(1, 0, 0, 50)
+		card.BackgroundColor3 = Color3.fromRGB(24, 24, 28)
+		card.BorderSizePixel = 0
+		card.Parent = notifHolder
+
+		Instance.new("UICorner", card).CornerRadius = UDim.new(0, 8)
+		local stroke = Instance.new("UIStroke", card)
+		stroke.Color = Hub.GetAccentColor()
+
+		local tlbl = Instance.new("TextLabel")
+		tlbl.Size = UDim2.new(1, -12, 0, 18)
+		tlbl.Position = UDim2.new(0, 6, 0, 4)
+		tlbl.BackgroundTransparency = 1
+		tlbl.Text = tostring(titleText)
+		tlbl.TextColor3 = Color3.fromRGB(245, 245, 250)
+		tlbl.Font = Enum.Font.GothamBold
+		tlbl.TextSize = 12
+		tlbl.TextXAlignment = Enum.TextXAlignment.Left
+		tlbl.Parent = card
+
+		local blbl = Instance.new("TextLabel")
+		blbl.Size = UDim2.new(1, -12, 0, 20)
+		blbl.Position = UDim2.new(0, 6, 0, 24)
+		blbl.BackgroundTransparency = 1
+		blbl.Text = tostring(bodyText)
+		blbl.TextColor3 = Color3.fromRGB(185, 185, 198)
+		blbl.Font = Enum.Font.Gotham
+		blbl.TextSize = 11
+		blbl.TextXAlignment = Enum.TextXAlignment.Left
+		blbl.Parent = card
+
+		task.delay(3, function()
+			if card and card.Parent then
+				card:Destroy()
+			end
+		end)
+	end)
+end
+
+-- Определение роли игрока в MM2 по рюкзаку/персонажу
+local function getPlayerRole(plr)
+	local role = "Innocent"
+	local color = Color3.fromRGB(80, 220, 120)
+	pcall(function()
+		local backpack = plr:FindFirstChildOfClass("Backpack")
+		local char = plr.Character
+		local function hasTool(name)
+			if backpack and backpack:FindFirstChild(name) then return true end
+			if char and char:FindFirstChild(name) then return true end
+			return false
+		end
+		if hasTool("Knife") then
+			role = "Murderer"
+			color = Color3.fromRGB(235, 65, 65)
+		elseif hasTool("Gun") or hasTool("Revolver") then
+			role = "Sheriff"
+			color = Color3.fromRGB(70, 145, 255)
+		end
+	end)
+	return role, color
+end
+
+-- ESP через Highlight + BillboardGui
+local espFolder = Instance.new("Folder")
+espFolder.Name = "MendoESP"
+espFolder.Parent = screenGui
+
+local function clearESP()
+	for _, child in ipairs(espFolder:GetChildren()) do
+		pcall(function() child:Destroy() end)
+	end
+end
+
+local function updateESP()
+	if not Hub.State.ESPEnabled then
+		clearESP()
+		return
+	end
+
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= LocalPlayer then
+			pcall(function()
+				local char = plr.Character
+				local hrp = char and char:FindFirstChild("HumanoidRootPart")
+				if not char or not hrp then return end
+
+				local role, color = getPlayerRole(plr)
+				local tagName = "ESP_" .. plr.UserId
+				local holder = espFolder:FindFirstChild(tagName)
+
+				if not holder then
+					holder = Instance.new("Folder")
+					holder.Name = tagName
+					holder.Parent = espFolder
+				end
+
+				local hl = holder:FindFirstChildOfClass("Highlight") or Instance.new("Highlight")
+				hl.Adornee = char
+				hl.FillColor = color
+				hl.OutlineColor = Color3.fromRGB(255, 255, 255)
+				hl.FillTransparency = 0.55
+				hl.OutlineTransparency = 0.1
+				hl.Parent = holder
+
+				local bb = holder:FindFirstChildOfClass("BillboardGui") or Instance.new("BillboardGui")
+				bb.Adornee = hrp
+				bb.Size = UDim2.new(0, 140, 0, 24)
+				bb.StudsOffset = Vector3.new(0, 3.2, 0)
+				bb.AlwaysOnTop = true
+				bb.Parent = holder
+
+				local lbl = bb:FindFirstChildOfClass("TextLabel") or Instance.new("TextLabel")
+				lbl.Size = UDim2.new(1, 0, 1, 0)
+				lbl.BackgroundTransparency = 1
+				lbl.TextStrokeTransparency = 0.2
+				lbl.Font = Enum.Font.GothamBold
+				lbl.TextSize = 12
+				lbl.TextColor3 = color
+				lbl.Text = Hub.State.RolesESP and (plr.Name .. " [" .. role .. "]") or plr.Name
+				lbl.Parent = bb
+			end)
+		end
+	end
+end
+
+-- Поиск монет на текущей карте
+local function findNearestCoin(hrpPos)
+	local bestCoin = nil
+	local bestDist = math.huge
+	pcall(function()
+		for _, obj in ipairs(Workspace:GetDescendants()) do
+			if obj:IsA("BasePart") and (obj.Name == "Coin_Server" or obj.Name == "Coin") then
+				local touch = obj:FindFirstChildOfClass("TouchTransmitter")
+				if touch or obj.Transparency < 1 then
+					local dist = (obj.Position - hrpPos).Magnitude
+					if dist < bestDist then
+						bestDist = dist
+						bestCoin = obj
+					end
+				end
+			end
+		end
+	end)
+	return bestCoin
+end
+
+-- Поиск выпавшего пистолета шерифа
+local function findDroppedGun()
+	local gunPart = nil
+	pcall(function()
+		for _, obj in ipairs(Workspace:GetDescendants()) do
+			if obj:IsA("BasePart") and obj.Name == "GunDrop" then
+				gunPart = obj
+				break
+			end
+		end
+	end)
+	return gunPart
+end
+
+-- UI
+local mainFrame = Instance.new("Frame")
+mainFrame.Name = "MainWindow"
+mainFrame.Size = UDim2.new(0, 420, 0, 270)
+mainFrame.Position = UDim2.new(0.5, -210, 0.5, -135)
+mainFrame.BackgroundColor3 = Color3.fromRGB(18, 18, 22)
+mainFrame.BorderSizePixel = 0
+mainFrame.Active = true
+mainFrame.Draggable = true
+mainFrame.Parent = screenGui
+
+Instance.new("UICorner", mainFrame).CornerRadius = UDim.new(0, 10)
+Instance.new("UIStroke", mainFrame).Color = Hub.GetAccentColor()
+
+local header = Instance.new("TextLabel")
+header.Size = UDim2.new(1, -16, 0, 32)
+header.Position = UDim2.new(0, 8, 0, 4)
+header.BackgroundTransparency = 1
+header.Text = "MENDO HUB — MM2"
+header.TextColor3 = Color3.fromRGB(245, 245, 250)
+header.Font = Enum.Font.GothamBold
+header.TextSize = 14
+header.TextXAlignment = Enum.TextXAlignment.Left
+header.Parent = mainFrame
+
+local function makeToggle(text, yPos, stateKey, onChange)
+	local btn = Instance.new("TextButton")
+	btn.Size = UDim2.new(0, 185, 0, 36)
+	btn.Position = UDim2.new(0, 16, 0, yPos)
+	btn.BackgroundColor3 = Color3.fromRGB(30, 30, 36)
+	btn.TextColor3 = Color3.fromRGB(240, 240, 245)
+	btn.Font = Enum.Font.GothamSemibold
+	btn.TextSize = 12
+	btn.Parent = mainFrame
+	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
+
+	local function refresh()
+		local active = Hub.State[stateKey]
+		btn.Text = text .. ": " .. (active and "ON" or "OFF")
+		btn.BackgroundColor3 = active and Color3.fromRGB(58, 52, 86) or Color3.fromRGB(30, 30, 36)
+	end
+	refresh()
+
+	btn.MouseButton1Click:Connect(function()
+		Hub.State[stateKey] = not Hub.State[stateKey]
+		refresh()
+		if onChange then
+			pcall(onChange, Hub.State[stateKey])
+		end
+		Hub.Notify(text, Hub.State[stateKey] and "Enabled" or "Disabled")
+	end)
+end
+
+makeToggle("ESP + Roles", 48, "ESPEnabled", function(val)
+	if not val then clearESP() end
+end)
+makeToggle("CoinFarm", 92, "CoinFarm")
+makeToggle("AutoGrabGun", 136, "AutoGrabGun")
+makeToggle("WalkSpeed", 180, "SpeedEnabled")
+
+-- Цикл движения и ESP
+RunService.RenderStepped:Connect(function()
+	pcall(function()
+		local char = LocalPlayer.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if hum and Hub.State.SpeedEnabled then
+			hum.WalkSpeed = Hub.State.WalkSpeed or 24
+		end
+		updateESP()
+	end)
+end)
+
+-- Фоновый цикл CoinFarm и AutoGrabGun
+task.spawn(function()
+	while task.wait(Hub.State.CoinDelay or 0.35) do
+		pcall(function()
+			local char = LocalPlayer.Character
+			local hrp = char and char:FindFirstChild("HumanoidRootPart")
+			if not char or not hrp then return end
+
+			if Hub.State.AutoGrabGun then
+				local gun = findDroppedGun()
+				if gun then
+					local prevCFrame = hrp.CFrame
+					hrp.CFrame = gun.CFrame + Vector3.new(0, 2, 0)
+					task.wait(0.15)
+					if firetouchinterest then
+						firetouchinterest(hrp, gun, 0)
+						firetouchinterest(hrp, gun, 1)
+					end
+					task.wait(0.1)
+					hrp.CFrame = prevCFrame
+					Hub.Notify("AutoGrabGun", "Gun collected")
+					return
+				end
+			end
+
+			if Hub.State.CoinFarm then
+				local coin = findNearestCoin(hrp.Position)
+				if coin then
+					hrp.CFrame = CFrame.new(coin.Position + Vector3.new(0, 2.5, 0))
+					if firetouchinterest then
+						firetouchinterest(hrp, coin, 0)
+						firetouchinterest(hrp, coin, 1)
+					end
+				end
+			end
+		end)
+	end
+end)
+
+Hub.Notify("Mendo Hub", "ESP, CoinFarm & AutoGrabGun ready")
